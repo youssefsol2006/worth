@@ -1,0 +1,49 @@
+// Worth — Firestore Security Rules
+//
+// These rules are evaluated on EVERY read/write request to Firestore.
+// They run on Google's servers, so the mobile app can't bypass them —
+// even if a hacker had a stolen ID token, they could only ever access
+// THEIR OWN documents.
+//
+// Rules of thumb (Firebase):
+//   - Default is DENY. Anything not explicitly allowed below is rejected.
+//   - `request.auth` is automatically populated from the ID token Firebase
+//     sends with every authenticated request. It's null for signed-out users.
+//   - `request.auth.uid` is the user's UID (same one we use in paths).
+//
+// HOW TO DEPLOY THIS FILE:
+//   1. Open Firebase Console → Firestore Database → Rules tab
+//   2. Replace ALL the contents in that editor with the contents of this file
+//   3. Click "Publish"
+//   4. Confirm the change — that's it, the rules are live within seconds
+//
+// (Later, in Stage 10 polish, we'll install Firebase CLI so we can deploy
+// these from the terminal with `firebase deploy --only firestore:rules`
+// instead of pasting.)
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── User-owned data ─────────────────────────────────────
+    // Path:   users/{userId}/...anything under it...
+    // Rule:   You must be signed in AND your UID must match {userId}.
+    //
+    // The `{document=**}` wildcard means "this rule applies to ANY
+    // document at any depth under users/{userId}/..." — so it covers
+    // users/{uid}/assets/{anyId}, users/{uid}/preferences, etc.
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null
+                         && request.auth.uid == userId;
+    }
+
+    // ─── Everything else: deny ──────────────────────────────
+    // We don't need to write this explicitly (default is deny), but a
+    // single `match /{document=**}` rule with no `allow` lines makes
+    // the intent loud and reviewable.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
